@@ -1,12 +1,10 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { LogicalSize } from "@tauri-apps/api/dpi";
-
-const DEFAULT_WIDTH = 300;
-const DEFAULT_HEIGHT = 360;
 
 export interface WindowControlsInit {
     pinned?: boolean;
+    aspectLocked?: boolean;
     onPinChange?: (v: boolean) => void;
+    onAspectLockChange?: (locked: boolean) => void;
     onClose?: () => Promise<void>;
 }
 
@@ -20,8 +18,17 @@ export function initWindowControls(init: WindowControlsInit = {}): void {
         })();
     });
 
-    document.querySelector("#reset-btn")?.addEventListener("click", () => {
-        void win.setSize(new LogicalSize(DEFAULT_WIDTH, DEFAULT_HEIGHT));
+    const aspectBtn = document.querySelector<HTMLElement>("#aspect-btn");
+    let aspectLocked = init.aspectLocked ?? false;
+    const renderAspect = () => {
+        aspectBtn?.classList.toggle("active", aspectLocked);
+        if (aspectBtn) aspectBtn.title = `Lock aspect ratio: ${aspectLocked ? "on" : "off"}`;
+    };
+    renderAspect();
+    aspectBtn?.addEventListener("click", () => {
+        aspectLocked = !aspectLocked;
+        renderAspect();
+        init.onAspectLockChange?.(aspectLocked);
     });
 
     document.querySelector("#min-btn")?.addEventListener("click", () => {

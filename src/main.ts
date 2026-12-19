@@ -4,20 +4,26 @@ import { oklchToHex, hexToOklch, type Oklch } from "./color";
 import { initWindowControls } from "./window";
 import { startCsp, pushColor, reconnect, setStatusCallback, setColorFromCspCallback, type CspStatus } from "./csp";
 import { initSettings } from "./settings";
+import { fitWheelSize, idealAspectRatio, WHEEL_GAP, type LayoutModel } from "./layout";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { LogicalSize } from "@tauri-apps/api/dpi";
 
 interface SavedState {
     color: [number, number, number];
     always_on_top: boolean;
+    aspect_locked: boolean;
 }
 
 interface AppState {
     color: Oklch;
     alwaysOnTop: boolean;
+    aspectLocked: boolean;
 }
 
 const DEFAULT: AppState = {
     color: { l: 0.72, c: 0.15, h: 30 },
     alwaysOnTop: true,
+    aspectLocked: false,
 };
 
 window.addEventListener("DOMContentLoaded", () => { void init(); });
@@ -31,12 +37,14 @@ async function init(): Promise<void> {
         saved = {
             color: [DEFAULT.color.l, DEFAULT.color.c, DEFAULT.color.h],
             always_on_top: DEFAULT.alwaysOnTop,
+            aspect_locked: DEFAULT.aspectLocked,
         };
     }
 
     const state: AppState = {
         color: { l: saved.color[0], c: saved.color[1], h: saved.color[2] },
         alwaysOnTop: saved.always_on_top,
+        aspectLocked: saved.aspect_locked,
     };
 
     // Debounced for color drags; immediate for toggle events and on-close flush.
@@ -47,6 +55,7 @@ async function init(): Promise<void> {
             await invoke("state_save", {
                 color: [state.color.l, state.color.c, state.color.h] as [number, number, number],
                 alwaysOnTop: state.alwaysOnTop,
+                aspectLocked: state.aspectLocked,
             });
         } catch (e) {
             console.warn("state_save failed:", e);
@@ -59,14 +68,19 @@ async function init(): Promise<void> {
 
     initWindowControls({
         pinned: state.alwaysOnTop,
+        aspectLocked: state.aspectLocked,
         onPinChange: (v) => { state.alwaysOnTop = v; void flushSave(); },
+        onAspectLockChange: (locked) => { state.aspectLocked = locked; void applyAspectLock(true); void flushSave(); },
         onClose: flushSave,
     });
 
     const canvas = document.querySelector<HTMLCanvasElement>("#picker-canvas")!;
     const wrap = document.querySelector<HTMLElement>("#picker-wrap")!;
     const hexEl = document.querySelector<HTMLInputElement>("#hex")!;
-    const swatch = document.querySelector<HTMLElement>("#swatch")!;
+    const slotEls = [
+        document.querySelector<HTMLElement>("#swatch-main")!,
+        document.querySelector<HTMLElement>("#swatch-sub")!,
+    ];
     const dot = document.querySelector<HTMLElement>("#csp-dot")!;
 
     let cspConnected = false;
@@ -86,6 +100,16 @@ async function init(): Promise<void> {
 
     const picker = new Picker(canvas, state.color);
 
+    let activeSlot = 0;
+    const slotHex = [oklchToHex(state.color.l, state.color.c, state.color.h), "#FFFFFF"];
+    const renderSlots = () => {
+        slotEls.forEach((el, i) => {
+            el.style.background = slotHex[i];
+            el.classList.toggle("active", i === activeSlot);
+        });
+    };
+    renderSlots();
+
     let initialized = false;
     let updatingFromCsp = false;
 
@@ -93,12 +117,19 @@ async function init(): Promise<void> {
         state.color = c;
         const hex = oklchToHex(c.l, c.c, c.h);
         if (document.activeElement !== hexEl) hexEl.value = hex;
-        swatch.style.background = hex;
+        slotHex[activeSlot] = hex;
+        renderSlots();
         if (!updatingFromCsp) pushColor(c);
         if (initialized) scheduleSave();
     };
 
-    setColorFromCspCallback((incoming) => {
+    setColorFromCspCallback(({ colorIndex, main, sub }) => {
+        activeSlot = colorIndex === 0 ? 0 : 1;
+        const incoming = activeSlot === 0 ? main : sub;
+        const other = activeSlot === 0 ? sub : main;
+        slotHex[1 - activeSlot] = oklchToHex(other.l, other.c, other.h);
+        renderSlots();
+
         const cur = picker.getColor();
 
         // When chroma is negligible the hue is undefined (e.g. black → CSP reports H=0).
@@ -124,11 +155,77 @@ async function init(): Promise<void> {
         if (cspConnected && state.alwaysOnTop) void invoke("focus_csp_window");
     });
 
+    const controls = [
+        document.querySelector<HTMLElement>("#swatches")!,
+        hexEl,
+    ];
     const fit = () => {
-        const size = Math.max(40, Math.min(wrap.clientWidth, wrap.clientHeight));
+        const style = getComputedStyle(wrap);
+        const wrapBox = wrap.getBoundingClientRect();
+        const left = parseFloat(style.paddingLeft);
+        const top = parseFloat(style.paddingTop);
+        const obstacles = controls.map((el) => {
+            const box = el.getBoundingClientRect();
+            return {
+                left: box.left - wrapBox.left - wrap.clientLeft,
+                top: box.top - wrapBox.top - wrap.clientTop,
+                right: box.right - wrapBox.left - wrap.clientLeft,
+                bottom: box.bottom - wrapBox.top - wrap.clientTop,
+            };
+        });
+        const size = fitWheelSize(
+            {
+                left,
+                top,
+                width: wrap.clientWidth - left - parseFloat(style.paddingRight),
+                height: wrap.clientHeight - top - parseFloat(style.paddingBottom),
+            },
+            obstacles,
+            WHEEL_GAP,
+        );
         picker.resize(size);
     };
     new ResizeObserver(fit).observe(wrap);
+
+    const measureLayout = (): LayoutModel => {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const wrapBox = wrap.getBoundingClientRect();
+        const wrapStyle = getComputedStyle(wrap);
+        return {
+            padding: parseFloat(wrapStyle.paddingLeft) / rem,
+            titlebar: document.querySelector<HTMLElement>("#titlebar")!.offsetHeight / rem,
+            frame: parseFloat(getComputedStyle(document.body).paddingLeft) / rem,
+            border: wrap.clientLeft,
+            controls: [
+                { el: controls[0], anchor: "left" as const },
+                { el: controls[1], anchor: "right" as const },
+            ].map(({ el, anchor }) => {
+                const box = el.getBoundingClientRect();
+                return {
+                    anchor,
+                    inset: (anchor === "left"
+                        ? box.left - wrapBox.left - wrap.clientLeft
+                        : wrapBox.right - wrap.clientLeft - box.right) / rem,
+                    bottom: (wrapBox.bottom - wrap.clientTop - box.bottom) / rem,
+                    width: box.width / rem,
+                    height: box.height / rem,
+                };
+            }),
+        };
+    };
+
+    async function applyAspectLock(resizeNow: boolean): Promise<void> {
+        if (!state.aspectLocked) {
+            await invoke("window_set_aspect_ratio", { ratio: null });
+            return;
+        }
+        const ratio = idealAspectRatio(measureLayout());
+        await invoke("window_set_aspect_ratio", { ratio });
+        if (resizeNow) {
+            const width = window.innerWidth;
+            await getCurrentWindow().setSize(new LogicalSize(width, Math.round(width / ratio)));
+        }
+    }
 
     const scaleRoot = () => {
         const px = Math.max(8, Math.min(18, Math.min(window.innerWidth, window.innerHeight) / 26));
@@ -141,6 +238,7 @@ async function init(): Promise<void> {
         fit();
         picker.onChange(picker.getColor());
         initialized = true;
+        void applyAspectLock(false);
     });
 
     void startCsp();

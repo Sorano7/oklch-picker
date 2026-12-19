@@ -163,11 +163,9 @@ fn handle_incoming_frame(data: &[u8], conn: &Arc<Mutex<Conn>>, app: &tauri::AppH
             .unwrap_or(0.0)
     };
 
-    let (h, s, l) = if color_index == 0 {
-        (from_u32("HLSColorMainH"), from_u32("HLSColorMainS"), from_u32("HLSColorMainL"))
-    } else {
-        (from_u32("HLSColorSubH"), from_u32("HLSColorSubS"), from_u32("HLSColorSubL"))
-    };
+    let main = (from_u32("HLSColorMainH"), from_u32("HLSColorMainS"), from_u32("HLSColorMainL"));
+    let sub = (from_u32("HLSColorSubH"), from_u32("HLSColorSubS"), from_u32("HLSColorSubL"));
+    let (h, s, l) = if color_index == 0 { main } else { sub };
 
     let mut guard = conn.lock().unwrap();
     guard.color_index = color_index;
@@ -176,7 +174,11 @@ fn handle_incoming_frame(data: &[u8], conn: &Arc<Mutex<Conn>>, app: &tauri::AppH
     }
     drop(guard);
 
-    let _ = app.emit("csp-color-changed", json!({ "h": h, "s": s, "l": l, "colorIndex": color_index }));
+    let hls = |(h, s, l): (f64, f64, f64)| json!({ "h": h, "s": s, "l": l });
+    let _ = app.emit(
+        "csp-color-changed",
+        json!({ "colorIndex": color_index, "main": hls(main), "sub": hls(sub) }),
+    );
 }
 
 fn read_loop(mut rx: TcpStream, conn: Arc<Mutex<Conn>>, app: tauri::AppHandle) {

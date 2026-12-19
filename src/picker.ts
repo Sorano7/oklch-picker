@@ -137,15 +137,14 @@ private computeGeometry(): void {
     this.cx = s / 2;
     this.cy = s / 2;
 
-    const margin = Math.max(6, s * 0.045);
-    this.outerR = s / 2 - margin;
-    const ringWidth = Math.max(8, this.outerR * 0.18);
+    this.outerR = s / 2 - 1;
+    const ringWidth = Math.max(6, this.outerR * 0.14);
     this.innerEdge = this.outerR - ringWidth;
-    const secGap = Math.max(2, this.outerR * 0.025);
+    const secGap = Math.max(1.5, this.outerR * 0.015);
     this.secOuter = this.innerEdge - secGap;
-    this.secWidth = Math.max(1.5, this.outerR * 0.022);
+    this.secWidth = Math.max(1.5, this.outerR * 0.018);
     this.secInner = this.secOuter - this.secWidth;
-    const gap = s * 0.02;
+    const gap = s * 0.008;
     this.squareSide = Math.max(0, (this.secInner - gap) * Math.SQRT2);
     this.half = this.squareSide / 2;
 }
@@ -178,6 +177,14 @@ private renderRing(): void {
     c.arc(cx, cy, this.innerEdge, 0, Math.PI * 2);
     c.fill();
     c.globalCompositeOperation = "source-over";
+
+    c.lineWidth = 1;
+    c.strokeStyle = "rgba(0, 0, 0, 0.55)";
+    for (const radius of [outerR - 0.5, this.innerEdge + 0.5]) {
+        c.beginPath();
+        c.arc(cx, cy, radius, 0, Math.PI * 2);
+        c.stroke();
+    }
 }
 
 // C->horizontal; L->vertical

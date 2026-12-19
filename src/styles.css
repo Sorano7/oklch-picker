@@ -1,13 +1,18 @@
+/* Palette follows Clip Studio Paint's native dark theme. */
 :root {
     font-family: "Segoe UI", Inter, system-ui, sans-serif;
     font-size: 14px;
 
-    --bg: #1a1a1d;
-    --bg-bar: #232327;
-    --fg: #e8e8ea;
-    --fg-dim: #8a8a90;
-    --border: #34343a;
-    --accent: #4a90d9;
+    --bg: #4d4d4d;
+    --frame: #363636;
+    --bg-input: #2b2b2b;
+    --fg: #e4e4e4;
+    --fg-dim: #a6a6a6;
+    --border: #1e1e1e;
+    --outline: #1a1a1a;
+    --accent: #8a9bd6;
+    --frame-width: 0.4rem;
+    --titlebar-height: 1.75rem;
 }
 
 * {
@@ -18,7 +23,7 @@ html,
 body {
     margin: 0;
     height: 100%;
-    background: var(--bg);
+    background: var(--frame);
     color: var(--fg);
     overflow: hidden;
     user-select: none;
@@ -28,18 +33,18 @@ body {
 body {
     display: flex;
     flex-direction: column;
+    padding: 0 var(--frame-width) var(--frame-width);
 }
 
 /* ---- Title bar ---- */
 #titlebar {
     flex: 0 0 auto;
-    height: 1.9rem;
+    height: var(--titlebar-height);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 0.25rem 0 0.7rem;
-    background: var(--bg-bar);
-    border-bottom: 1px solid var(--border);
+    margin: 0 calc(-1 * var(--frame-width));
+    padding: 0 0 0 0.6rem;
 }
 
 .title-group {
@@ -51,8 +56,6 @@ body {
 
 .title-group .title {
     font-size: 0.8rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
     color: var(--fg-dim);
 }
 
@@ -60,7 +63,7 @@ body {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--border);
+    background: #6a6a6a;
     flex: 0 0 auto;
     pointer-events: all;
     cursor: default;
@@ -77,14 +80,13 @@ body {
 
 .win-buttons {
     display: flex;
-    gap: 0.1rem;
+    align-self: stretch;
 }
 
 .win-btn {
-    width: 1.6rem;
-    height: 1.5rem;
+    width: 1.8rem;
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     background: transparent;
     color: var(--fg-dim);
     font-size: 0.8rem;
@@ -94,12 +96,12 @@ body {
 }
 
 .win-btn:hover {
-    background: #3a3a40;
+    background: #4a4a4a;
     color: var(--fg);
 }
 
 .win-btn.close:hover {
-    background: #d9434e;
+    background: #c42b1c;
     color: #fff;
 }
 
@@ -113,9 +115,11 @@ body {
     flex: 1 1 auto;
     min-height: 0;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
-    padding: 0.9rem;
+    padding: 0.35rem;
+    background: var(--bg);
+    border: 1px solid var(--outline);
 }
 
 #picker-canvas {
@@ -123,37 +127,64 @@ body {
     touch-action: none;
 }
 
-/* ---- Footer / hex ---- */
-#footer {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.45rem 0.7rem;
-    background: var(--bg-bar);
-    border-top: 1px solid var(--border);
+#swatches {
+    position: absolute;
+    left: 0.45rem;
+    bottom: 0.45rem;
+    width: 3.1rem;
+    height: 4.2rem;
 }
 
-#swatch {
-    width: 1.3rem;
-    height: 1.3rem;
-    border-radius: 5px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    flex: 0 0 auto;
+.swatch {
+    position: absolute;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--outline);
+    outline: 1px solid rgba(255, 255, 255, 0.25);
+    outline-offset: -2px;
+}
+
+.swatch.active {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+#swatch-main {
+    left: 0;
+    top: 0;
+    z-index: 1;
+}
+
+#swatch-sub {
+    left: 1.1rem;
+    top: 1.1rem;
+}
+
+#swatch-clear {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 0.9rem;
+    border: 1px solid var(--outline);
+    background:
+        conic-gradient(#bbb 25%, #fff 0 50%, #bbb 0 75%, #fff 0) 0 0 / 0.6rem 0.6rem;
 }
 
 #hex {
-    flex: 1 1 auto;
-    min-width: 0;
+    position: absolute;
+    right: 0.45rem;
+    bottom: 0.45rem;
+    width: 6.4rem;
     padding: 0.2rem 0.4rem;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--bg);
+    border: 1px solid var(--outline);
+    border-radius: 0;
+    background: var(--bg-input);
     color: var(--fg);
     font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
-    font-size: 0.95rem;
-    font-weight: 600;
+    font-size: 0.85rem;
     letter-spacing: 0.04em;
+    text-align: center;
     user-select: text;
     -webkit-user-select: text;
 }
@@ -170,10 +201,10 @@ body {
 /* ---- Settings panel ---- */
 #settings-panel {
     position: fixed;
-    left: 0;
-    right: 0;
-    top: 1.9rem;
-    bottom: 0;
+    left: var(--frame-width);
+    right: var(--frame-width);
+    top: var(--titlebar-height);
+    bottom: var(--frame-width);
     background: var(--bg);
     border-top: 1px solid var(--border);
     display: flex;
@@ -192,7 +223,7 @@ body {
     align-items: center;
     justify-content: space-between;
     padding: 0.6rem 0.5rem 0.6rem 0.85rem;
-    background: var(--bg-bar);
+    background: var(--frame);
     border-bottom: 1px solid var(--border);
     font-size: 0.78rem;
     font-weight: 600;
@@ -226,9 +257,9 @@ body {
 .s-row input {
     flex: 1 1 auto;
     min-width: 0;
-    background: #2a2a30;
+    background: var(--bg-input);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--fg);
     font-size: 0.8rem;
     font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
@@ -242,7 +273,7 @@ body {
 }
 
 .s-row input::placeholder {
-    color: #55555c;
+    color: #7a7a7a;
 }
 
 .s-footer {
@@ -251,7 +282,7 @@ body {
     justify-content: flex-end;
     gap: 0.6rem;
     padding: 0.6rem 0.85rem;
-    background: var(--bg-bar);
+    background: var(--frame);
     border-top: 1px solid var(--border);
 }
 
@@ -265,7 +296,7 @@ body {
     background: var(--accent);
     color: #fff;
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     padding: 0.3rem 0.75rem;
     font-size: 0.8rem;
     cursor: pointer;

@@ -17,7 +17,7 @@
       <div class="win-buttons">
         <button id="settings-btn" class="win-btn" title="CSP settings">⚙</button>
         <button id="pin-btn" class="win-btn active" title="Always on top: on">▲</button>
-        <button id="reset-btn" class="win-btn" title="Reset window size">▢</button>
+        <button id="aspect-btn" class="win-btn" title="Lock aspect ratio: off">▢</button>
         <button id="min-btn" class="win-btn" title="Minimize">–</button>
         <button id="close-btn" class="win-btn close" title="Close">✕</button>
       </div>
@@ -25,10 +25,11 @@
 
     <div id="picker-wrap">
       <canvas id="picker-canvas"></canvas>
-    </div>
-
-    <div id="footer">
-      <span id="swatch"></span>
+      <div id="swatches">
+        <div id="swatch-sub" class="swatch" title="Sub color"></div>
+        <div id="swatch-main" class="swatch active" title="Main color"></div>
+        <div id="swatch-clear" title="Transparent"></div>
+      </div>
       <input id="hex" type="text" value="#000000" maxlength="8" spellcheck="false" autocomplete="off" title="Hex code (Enter to apply)" />
     </div>
 

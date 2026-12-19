@@ -14,11 +14,22 @@ export interface CspStatus {
     reason: string; // "Unknown" = OK; anything else = error detail; "" = never tried
 }
 
-interface CspColorEvent {
+interface Hls {
     h: number;
     s: number;
     l: number;
+}
+
+interface CspColorEvent {
     colorIndex: number;
+    main: Hls;
+    sub: Hls;
+}
+
+export interface CspColors {
+    colorIndex: number;
+    main: Oklch;
+    sub: Oklch;
 }
 
 let connected = false;
@@ -26,13 +37,13 @@ let pending: Oklch | null = null;
 let sending = false;
 let lastSent = 0;
 let statusCallback: (s: CspStatus) => void = () => {};
-let colorFromCspCallback: ((c: Oklch) => void) | null = null;
+let colorFromCspCallback: ((colors: CspColors) => void) | null = null;
 
 export function setStatusCallback(cb: (s: CspStatus) => void): void {
     statusCallback = cb;
 }
 
-export function setColorFromCspCallback(cb: (c: Oklch) => void): void {
+export function setColorFromCspCallback(cb: (colors: CspColors) => void): void {
     colorFromCspCallback = cb;
 }
 
@@ -93,8 +104,12 @@ export function pushColor(color: Oklch): void {
 export async function startCsp(): Promise<void> {
     await listen<CspColorEvent>("csp-color-changed", (event) => {
         if (!colorFromCspCallback) return;
-        const { h, s, l } = event.payload;
-        colorFromCspCallback(hslToOklch(h, s, l));
+        const { colorIndex, main, sub } = event.payload;
+        colorFromCspCallback({
+            colorIndex,
+            main: hslToOklch(main.h, main.s, main.l),
+            sub: hslToOklch(sub.h, sub.s, sub.l),
+        });
     });
 
     void connect();
