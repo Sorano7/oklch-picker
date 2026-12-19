@@ -1,5 +1,6 @@
 mod app_state;
 mod csp;
+mod echo_filter;
 mod focus;
 
 use csp::CspState;

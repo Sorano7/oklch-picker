@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{Emitter, Manager, State};
 
+use crate::echo_filter::{EchoFilter, Reading};
+
 const PROTOCOL_VERSION: &str = "1.0";
 const APP_VERSION: &str = "G#1:2022.12";
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -47,6 +49,7 @@ struct Conn {
     serial: u64,
     auth_reason: String,
     color_index: u8,
+    echo_filter: EchoFilter,
 }
 
 /// Shared CSP connection handle stored as Tauri managed state.
@@ -166,7 +169,12 @@ fn handle_incoming_frame(data: &[u8], conn: &Arc<Mutex<Conn>>, app: &tauri::AppH
         (from_u32("HLSColorSubH"), from_u32("HLSColorSubS"), from_u32("HLSColorSubL"))
     };
 
-    conn.lock().unwrap().color_index = color_index;
+    let mut guard = conn.lock().unwrap();
+    guard.color_index = color_index;
+    if !guard.echo_filter.is_external_change(Reading { color_index, h, s, l }) {
+        return;
+    }
+    drop(guard);
 
     let _ = app.emit("csp-color-changed", json!({ "h": h, "s": s, "l": l, "colorIndex": color_index }));
 }
@@ -240,6 +248,7 @@ fn do_connect(conn: Arc<Mutex<Conn>>, settings: CspSettings, app: tauri::AppHand
     let mut guard = conn.lock().unwrap();
     guard.stream = if auth_ok { Some(stream) } else { None };
     guard.serial = 1;
+    guard.echo_filter.reset();
     guard.auth_reason = auth_reason.clone();
 
     CspStatus { connected: auth_ok, reason: auth_reason }
@@ -259,7 +268,8 @@ pub async fn csp_connect(state: State<'_, CspState>, app: tauri::AppHandle) -> R
 #[tauri::command]
 pub fn csp_set_color(state: State<CspState>, h: f64, s: f64, l: f64) -> Result<(), String> {
     let to_u32 = |x: f64| -> u64 { (x.clamp(0.0, 1.0) * 4294967295.0).round() as u64 };
-    let color_index = state.conn.lock().unwrap().color_index;
+    let mut guard = state.conn.lock().unwrap();
+    let color_index = guard.color_index;
     let detail = json!({
         "HLSColorH": to_u32(h),
         "HLSColorS": to_u32(s),
@@ -270,7 +280,6 @@ pub fn csp_set_color(state: State<CspState>, h: f64, s: f64, l: f64) -> Result<(
     })
     .to_string();
 
-    let mut guard = state.conn.lock().unwrap();
     let serial = guard.serial;
     let msg = frame("SetCurrentColor", serial, &detail);
     let result = match guard.stream.as_mut() {
@@ -280,6 +289,7 @@ pub fn csp_set_color(state: State<CspState>, h: f64, s: f64, l: f64) -> Result<(
     match result {
         Ok(()) => {
             guard.serial += 1;
+            guard.echo_filter.record_sent(Reading { color_index, h, s, l });
             Ok(())
         }
         Err(e) => {
