@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Picker } from "./picker";
-import { oklchToHex, type Oklch } from "./color";
+import { oklchToHex, hexToOklch, type Oklch } from "./color";
 import { initWindowControls } from "./window";
 import { startCsp, pushColor, reconnect, setStatusCallback, setColorFromCspCallback, type CspStatus } from "./csp";
 import { initSettings } from "./settings";
@@ -8,35 +8,17 @@ import { initSettings } from "./settings";
 interface SavedState {
     color: [number, number, number];
     always_on_top: boolean;
-    compact: boolean;
 }
 
 interface AppState {
     color: Oklch;
     alwaysOnTop: boolean;
-    compact: boolean;
 }
 
 const DEFAULT: AppState = {
     color: { l: 0.72, c: 0.15, h: 30 },
     alwaysOnTop: true,
-    compact: false,
 };
-
-async function copyText(text: string): Promise<void> {
-    try {
-        await navigator.clipboard.writeText(text);
-    } catch {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-    }
-}
 
 window.addEventListener("DOMContentLoaded", () => { void init(); });
 
@@ -49,14 +31,12 @@ async function init(): Promise<void> {
         saved = {
             color: [DEFAULT.color.l, DEFAULT.color.c, DEFAULT.color.h],
             always_on_top: DEFAULT.alwaysOnTop,
-            compact: DEFAULT.compact,
         };
     }
 
     const state: AppState = {
         color: { l: saved.color[0], c: saved.color[1], h: saved.color[2] },
         alwaysOnTop: saved.always_on_top,
-        compact: saved.compact,
     };
 
     // Debounced for color drags; immediate for toggle events and on-close flush.
@@ -67,7 +47,6 @@ async function init(): Promise<void> {
             await invoke("state_save", {
                 color: [state.color.l, state.color.c, state.color.h] as [number, number, number],
                 alwaysOnTop: state.alwaysOnTop,
-                compact: state.compact,
             });
         } catch (e) {
             console.warn("state_save failed:", e);
@@ -80,18 +59,14 @@ async function init(): Promise<void> {
 
     initWindowControls({
         pinned: state.alwaysOnTop,
-        compact: state.compact,
         onPinChange: (v) => { state.alwaysOnTop = v; void flushSave(); },
-        onCompactChange: (v) => { state.compact = v; void flushSave(); },
         onClose: flushSave,
     });
 
     const canvas = document.querySelector<HTMLCanvasElement>("#picker-canvas")!;
     const wrap = document.querySelector<HTMLElement>("#picker-wrap")!;
-    const hexEl = document.querySelector<HTMLElement>("#hex")!;
+    const hexEl = document.querySelector<HTMLInputElement>("#hex")!;
     const swatch = document.querySelector<HTMLElement>("#swatch")!;
-    const footer = document.querySelector<HTMLElement>("#footer")!;
-    const hint = document.querySelector<HTMLElement>("#copy-hint")!;
     const dot = document.querySelector<HTMLElement>("#csp-dot")!;
 
     let cspConnected = false;
@@ -117,7 +92,7 @@ async function init(): Promise<void> {
     picker.onChange = (c) => {
         state.color = c;
         const hex = oklchToHex(c.l, c.c, c.h);
-        hexEl.textContent = hex;
+        if (document.activeElement !== hexEl) hexEl.value = hex;
         swatch.style.background = hex;
         if (!updatingFromCsp) pushColor(c);
         if (initialized) scheduleSave();
@@ -171,15 +146,43 @@ async function init(): Promise<void> {
     void startCsp();
     void invoke("window_show");
 
-    let hintTimer = 0;
-    footer.addEventListener("click", async () => {
-        await copyText(hexEl.textContent ?? "");
-        hint.textContent = "copied!";
-        footer.classList.add("copied");
-        window.clearTimeout(hintTimer);
-        hintTimer = window.setTimeout(() => {
-            hint.textContent = "click to copy";
-            footer.classList.remove("copied");
-        }, 1200);
+    const commitHex = () => {
+        const parsed = hexToOklch(hexEl.value);
+        hexEl.classList.toggle("invalid", parsed === null);
+        if (parsed === null) return false;
+        const current = picker.getColor();
+        const currentHex = oklchToHex(current.l, current.c, current.h);
+        const typedHex = oklchToHex(parsed.l, parsed.c, parsed.h);
+        if (typedHex === currentHex) {
+            hexEl.value = currentHex;
+            return true;
+        }
+        picker.setColor(parsed.c < 0.005 ? { ...parsed, h: current.h } : parsed);
+        hexEl.value = oklchToHex(state.color.l, state.color.c, state.color.h);
+        return true;
+    };
+
+    let selectOnMouseUp = false;
+    hexEl.addEventListener("mousedown", () => { selectOnMouseUp = document.activeElement !== hexEl; });
+    hexEl.addEventListener("mouseup", (e) => {
+        if (selectOnMouseUp) e.preventDefault();
+        selectOnMouseUp = false;
+    });
+    hexEl.addEventListener("focus", () => hexEl.select());
+    hexEl.addEventListener("input", () => hexEl.classList.remove("invalid"));
+    hexEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            if (commitHex()) hexEl.select();
+        } else if (e.key === "Escape") {
+            hexEl.value = oklchToHex(state.color.l, state.color.c, state.color.h);
+            hexEl.classList.remove("invalid");
+            hexEl.blur();
+        }
+    });
+    hexEl.addEventListener("blur", () => {
+        if (!commitHex()) {
+            hexEl.value = oklchToHex(state.color.l, state.color.c, state.color.h);
+            hexEl.classList.remove("invalid");
+        }
     });
 }

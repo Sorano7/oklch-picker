@@ -20,7 +20,6 @@ pub struct PersistState {
     pub window: Option<WindowState>,
     pub color: [f64; 3], // [l, c, h]
     pub always_on_top: bool,
-    pub compact: bool,
 }
 
 impl Default for PersistState {
@@ -29,7 +28,6 @@ impl Default for PersistState {
             window: None,
             color: [0.72, 0.15, 30.0],
             always_on_top: true,
-            compact: false,
         }
     }
 }
@@ -107,7 +105,6 @@ pub fn state_save(
     app: AppHandle,
     color: [f64; 3],
     always_on_top: bool,
-    compact: bool,
 ) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
@@ -126,7 +123,6 @@ pub fn state_save(
         }),
         color,
         always_on_top,
-        compact,
     };
 
     let path = state_path(&app).ok_or_else(|| "cannot determine config dir".to_string())?;

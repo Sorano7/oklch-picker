@@ -103,9 +103,11 @@ export function hslToOklch(h: number, s: number, l: number): Oklch {
     else if (hp < 4) {             g = x;      b = chroma; }
     else if (hp < 5) { r = x;                  b = chroma; }
     else             { r = chroma;              b = x; }
-    r += m; g += m; b += m;
+    return srgbToOklch(r + m, g + m, b + m);
+}
 
-    // sRGB → linear
+// sRGB channels in 0..1 to OKLCH.
+export function srgbToOklch(r: number, g: number, b: number): Oklch {
     const lin = (v: number) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
     const lr = lin(r), lg = lin(g), lb = lin(b);
 
@@ -130,4 +132,17 @@ export function oklchToHex(l: number, c: number, h: number): string {
         "#" +
             [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase()
     );
+}
+
+const HEX_PATTERN = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+// Accepts "RRGGBB" or "RGB", with or without a leading "#".
+export function hexToOklch(text: string): Oklch | null {
+    const match = HEX_PATTERN.exec(text.trim());
+    if (!match) return null;
+    const digits = match[1].length === 3
+        ? match[1].split("").map((d) => d + d).join("")
+        : match[1];
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(digits.slice(i, i + 2), 16) / 255);
+    return srgbToOklch(r, g, b);
 }

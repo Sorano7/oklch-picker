@@ -132,11 +132,6 @@ body {
     padding: 0.45rem 0.7rem;
     background: var(--bg-bar);
     border-top: 1px solid var(--border);
-    cursor: pointer;
-}
-
-#footer:hover {
-    background: #2a2a2f;
 }
 
 #swatch {
@@ -148,37 +143,28 @@ body {
 }
 
 #hex {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.2rem 0.4rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--fg);
     font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
     font-size: 0.95rem;
     font-weight: 600;
     letter-spacing: 0.04em;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
-#copy-hint {
-    margin-left: auto;
-    font-size: 0.7rem;
-    color: var(--fg-dim);
+#hex:focus {
+    outline: none;
+    border-color: var(--accent);
 }
 
-#footer.copied #copy-hint {
-    color: #5ec27a;
-}
-
-/* ---- Compact (pinned) mode ---- */
-body.compact #titlebar {
-  pointer-events: none;
-}
-
-body.compact .win-btn {
-  pointer-events: auto;
-}
-
-body.compact .win-btn:not(#settings-btn):not(#compact-btn) {
-  display: none;
-}
-
-body.compact .rz {
-  display: none;
+#hex.invalid {
+    border-color: #d9534f;
 }
 
 /* ---- Settings panel ---- */

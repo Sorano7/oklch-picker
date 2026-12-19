@@ -17,7 +17,6 @@
       <div class="win-buttons">
         <button id="settings-btn" class="win-btn" title="CSP settings">⚙</button>
         <button id="pin-btn" class="win-btn active" title="Always on top: on">▲</button>
-        <button id="compact-btn" class="win-btn" title="Pin window: off">▼</button>
         <button id="reset-btn" class="win-btn" title="Reset window size">▢</button>
         <button id="min-btn" class="win-btn" title="Minimize">–</button>
         <button id="close-btn" class="win-btn close" title="Close">✕</button>
@@ -28,10 +27,9 @@
       <canvas id="picker-canvas"></canvas>
     </div>
 
-    <div id="footer" title="Copy hex code">
+    <div id="footer">
       <span id="swatch"></span>
-      <span id="hex">#000000</span>
-      <span id="copy-hint">click to copy</span>
+      <input id="hex" type="text" value="#000000" maxlength="8" spellcheck="false" autocomplete="off" title="Hex code (Enter to apply)" />
     </div>
 
     <!-- Settings panel (slides up over picker + footer) -->

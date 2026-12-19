@@ -6,9 +6,7 @@ const DEFAULT_HEIGHT = 360;
 
 export interface WindowControlsInit {
     pinned?: boolean;
-    compact?: boolean;
     onPinChange?: (v: boolean) => void;
-    onCompactChange?: (v: boolean) => void;
     onClose?: () => Promise<void>;
 }
 
@@ -43,21 +41,6 @@ export function initWindowControls(init: WindowControlsInit = {}): void {
         pinBtn.title = pinned ? "Always on top: on" : "Always on top: off";
         void win.setAlwaysOnTop(pinned);
         init.onPinChange?.(pinned);
-    });
-
-    const compactBtn = document.querySelector<HTMLElement>("#compact-btn");
-    let compact = init.compact ?? false;
-    if (compactBtn) {
-        document.body.classList.toggle("compact", compact);
-        compactBtn.classList.toggle("active", compact);
-        compactBtn.title = `Pin window: ${compact ? "on" : "off"}`;
-    }
-    compactBtn?.addEventListener("click", () => {
-        compact = !compact;
-        document.body.classList.toggle("compact", compact);
-        compactBtn.classList.toggle("active", compact);
-        compactBtn.title = `Pin window: ${compact ? "on" : "off"}`;
-        init.onCompactChange?.(compact);
     });
 
     document.querySelectorAll<HTMLElement>("[data-resize]").forEach((el) => {
