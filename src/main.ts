@@ -187,6 +187,7 @@ async function init(): Promise<void> {
     });
 
     void startCsp();
+    void invoke("window_show");
 
     let hintTimer = 0;
     footer.addEventListener("click", async () => {

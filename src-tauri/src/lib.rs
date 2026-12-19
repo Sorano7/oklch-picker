@@ -24,6 +24,7 @@ pub fn run() {
             csp::csp_save_settings,
             app_state::state_load,
             app_state::state_save,
+            app_state::window_show,
             focus::focus_csp_window,
         ])
         .run(tauri::generate_context!())

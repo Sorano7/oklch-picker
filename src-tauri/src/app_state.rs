@@ -1,13 +1,17 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct WindowState {
     pub x: i32,
     pub y: i32,
-    pub width: u32,
-    pub height: u32,
+    // Logical (DPI-independent) inner size.
+    pub width: f64,
+    pub height: f64,
+    // Absent in files written when sizes were stored in physical pixels.
+    #[serde(default)]
+    pub logical: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -51,20 +55,48 @@ fn load_raw(app: &AppHandle) -> PersistState {
         s.color = [0.72, 0.15, 30.0];
     }
     if let Some(ref ws) = s.window {
-        if ws.width < 200 || ws.width > 4000 || ws.height < 200 || ws.height > 4000 {
+        if !ws.logical || !(200.0..=4000.0).contains(&ws.width) || !(200.0..=4000.0).contains(&ws.height) {
             s.window = None;
         }
     }
     s
 }
 
-// Called from lib.rs setup to restore window geometry before first paint.
+fn position_is_visible(win: &WebviewWindow, x: i32, y: i32) -> bool {
+    win.available_monitors().unwrap_or_default().iter().any(|monitor| {
+        let origin = monitor.position();
+        let size = monitor.size();
+        x >= origin.x
+            && y >= origin.y
+            && x < origin.x + size.width as i32
+            && y < origin.y + size.height as i32
+    })
+}
+
+fn apply_size(win: &WebviewWindow, ws: &WindowState) {
+    let _ = win.set_size(LogicalSize::new(ws.width, ws.height));
+}
+
+// Called from lib.rs setup while the window is still hidden.
 pub fn restore_window(app: &AppHandle) {
-    let state = load_raw(app);
-    let Some(ws) = state.window else { return };
+    let Some(ws) = load_raw(app).window else { return };
     let Some(win) = app.get_webview_window("main") else { return };
-    let _ = win.set_position(PhysicalPosition::new(ws.x, ws.y));
-    let _ = win.set_size(PhysicalSize::new(ws.width, ws.height));
+    if position_is_visible(&win, ws.x, ws.y) {
+        let _ = win.set_position(PhysicalPosition::new(ws.x, ws.y));
+    }
+    apply_size(&win, &ws);
+}
+
+// Reapplies the size once DPI changes from the move have settled, then shows the window.
+#[tauri::command]
+pub fn window_show(app: AppHandle) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "no window".to_string())?;
+    if let Some(ws) = load_raw(&app).window {
+        apply_size(&win, &ws);
+    }
+    win.show().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -84,7 +116,8 @@ pub fn state_save(
         .get_webview_window("main")
         .ok_or_else(|| "no window".to_string())?;
     let pos = win.outer_position().map_err(|e| e.to_string())?;
-    let size = win.outer_size().map_err(|e| e.to_string())?;
+    let scale = win.scale_factor().map_err(|e| e.to_string())?;
+    let size = win.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
 
     let state = PersistState {
         window: Some(WindowState {
@@ -92,6 +125,7 @@ pub fn state_save(
             y: pos.y,
             width: size.width,
             height: size.height,
+            logical: true,
         }),
         color,
         locked,
