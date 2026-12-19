@@ -7,21 +7,18 @@ import { initSettings } from "./settings";
 
 interface SavedState {
     color: [number, number, number];
-    locked: boolean;
     always_on_top: boolean;
     compact: boolean;
 }
 
 interface AppState {
     color: Oklch;
-    locked: boolean;
     alwaysOnTop: boolean;
     compact: boolean;
 }
 
 const DEFAULT: AppState = {
     color: { l: 0.72, c: 0.15, h: 30 },
-    locked: true,
     alwaysOnTop: true,
     compact: false,
 };
@@ -51,7 +48,6 @@ async function init(): Promise<void> {
     } catch {
         saved = {
             color: [DEFAULT.color.l, DEFAULT.color.c, DEFAULT.color.h],
-            locked: DEFAULT.locked,
             always_on_top: DEFAULT.alwaysOnTop,
             compact: DEFAULT.compact,
         };
@@ -59,7 +55,6 @@ async function init(): Promise<void> {
 
     const state: AppState = {
         color: { l: saved.color[0], c: saved.color[1], h: saved.color[2] },
-        locked: saved.locked,
         alwaysOnTop: saved.always_on_top,
         compact: saved.compact,
     };
@@ -71,7 +66,6 @@ async function init(): Promise<void> {
         try {
             await invoke("state_save", {
                 color: [state.color.l, state.color.c, state.color.h] as [number, number, number],
-                locked: state.locked,
                 alwaysOnTop: state.alwaysOnTop,
                 compact: state.compact,
             });
@@ -116,7 +110,6 @@ async function init(): Promise<void> {
     initSettings(() => reconnect());
 
     const picker = new Picker(canvas, state.color);
-    picker.setLocked(state.locked);
 
     let initialized = false;
     let updatingFromCsp = false;
@@ -150,17 +143,6 @@ async function init(): Promise<void> {
         updatingFromCsp = true;
         picker.setColor(next);
         updatingFromCsp = false;
-    });
-
-    const lockBtn = document.querySelector<HTMLButtonElement>("#lock-btn")!;
-    lockBtn.classList.toggle("active", state.locked);
-    lockBtn.title = `Lock to in-gamut: ${state.locked ? "on" : "off"}`;
-    lockBtn.addEventListener("click", () => {
-        state.locked = !state.locked;
-        picker.setLocked(state.locked);
-        lockBtn.classList.toggle("active", state.locked);
-        lockBtn.title = `Lock to in-gamut: ${state.locked ? "on" : "off"}`;
-        void flushSave();
     });
 
     wrap.addEventListener("pointerleave", () => {

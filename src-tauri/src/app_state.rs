@@ -19,7 +19,6 @@ pub struct PersistState {
     #[serde(default)]
     pub window: Option<WindowState>,
     pub color: [f64; 3], // [l, c, h]
-    pub locked: bool,
     pub always_on_top: bool,
     pub compact: bool,
 }
@@ -29,7 +28,6 @@ impl Default for PersistState {
         PersistState {
             window: None,
             color: [0.72, 0.15, 30.0],
-            locked: true,
             always_on_top: true,
             compact: false,
         }
@@ -108,7 +106,6 @@ pub fn state_load(app: AppHandle) -> PersistState {
 pub fn state_save(
     app: AppHandle,
     color: [f64; 3],
-    locked: bool,
     always_on_top: bool,
     compact: bool,
 ) -> Result<(), String> {
@@ -128,7 +125,6 @@ pub fn state_save(
             logical: true,
         }),
         color,
-        locked,
         always_on_top,
         compact,
     };

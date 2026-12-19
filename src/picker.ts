@@ -6,12 +6,15 @@ const C_MAX = 0.37;
 const RING_L = 0.65;
 const RING_C = 0.16;
 
+// Opacity of the black overlay on the out-of-gamut region
+const OUT_OF_GAMUT_DIM = 0.75;
+
 // Internal resolution
 const SQUARE_RES = 200;
 
 const BOUNDARY_SAMPLES = 128;
 
-// RDP tolerance for locked-drag projection
+// RDP tolerance for gamut projection
 const PROJECT_TOL = 0.03;
 
 type DragMode = "ring" | "square" | null;
@@ -81,12 +84,10 @@ export class Picker {
     private squareSide = 0;
     private half = 0;
 
-    private locked = true;
-
     // Max in-gamut chroma per lightness for current hue, normalized 0..1. Index i → lightness i/(N-1).
     private boundary: number[] = [];
 
-// RDP-simplified boundary for locked-drag projection.
+// RDP-simplified boundary for gamut projection.
 private projPath: Array<[number, number]> = [];
 
 // Cached secondary ring arc runs, keyed on (l, c).
@@ -114,11 +115,6 @@ setColor(c: Oklch): void {
     this.renderSquare();
     this.composite();
     this.onChange(this.getColor());
-}
-
-setLocked(locked: boolean): void {
-    this.locked = locked;
-    this.composite();
 }
 
 resize(cssSize: number): void {
@@ -313,8 +309,7 @@ private composite(): void {
         const left = (this.cx - this.half) * d;
         const top = (this.cy - this.half) * d;
         const side = this.squareSide * d;
-        ctx.drawImage(this.squareCanvas, left, top, side, side);
-        this.drawGamut(left, top, side, d);
+        this.drawSquare(left, top, side);
     }
 
     this.drawSecondaryRing(d);
@@ -360,46 +355,24 @@ private drawSecondaryRing(d: number): void {
     }
 }
 
-// Gamut boundary line; shading only shown when locked.
-private drawGamut(left: number, top: number, side: number, d: number): void {
+private drawSquare(left: number, top: number, side: number): void {
     const ctx = this.ctx;
-    const N = this.boundary.length;
-    if (N < 2) return;
+    ctx.drawImage(this.squareCanvas, left, top, side, side);
 
-    const bx = (i: number) => left + this.boundary[i] * side;
-    const by = (i: number) => top + (1 - i / (N - 1)) * side;
+    const count = this.boundary.length;
+    if (count < 2) return;
 
-    if (this.locked) {
-        const region = new Path2D();
-        region.moveTo(bx(0), by(0));
-        for (let i = 1; i < N; i++) region.lineTo(bx(i), by(i));
-        region.lineTo(left + side, top);
-        region.lineTo(left + side, top + side);
-        region.closePath();
-
-        ctx.save();
-        ctx.clip(region);
-        ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
-        ctx.fillRect(left, top, side, side);
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.26)";
-        ctx.lineWidth = Math.max(1, this.size * 0.004 * d);
-        const step = Math.max(7, side * 0.055);
-        ctx.beginPath();
-        for (let o = -side; o <= side; o += step) {
-            ctx.moveTo(left + o, top);
-            ctx.lineTo(left + o + side, top + side);
-        }
-        ctx.stroke();
-        ctx.restore();
+    const outside = new Path2D();
+    outside.moveTo(left + this.boundary[0] * side, top + side);
+    for (let i = 1; i < count; i++) {
+        outside.lineTo(left + this.boundary[i] * side, top + (1 - i / (count - 1)) * side);
     }
+    outside.lineTo(left + side, top);
+    outside.lineTo(left + side, top + side);
+    outside.closePath();
 
-    ctx.beginPath();
-    ctx.moveTo(bx(0), by(0));
-    for (let i = 1; i < N; i++) ctx.lineTo(bx(i), by(i));
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(1, this.size * 0.0042 * d);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-    ctx.stroke();
+    ctx.fillStyle = `rgba(0, 0, 0, ${OUT_OF_GAMUT_DIM})`;
+    ctx.fill(outside);
 }
 
 private drawRingMarker(d: number): void {
@@ -480,8 +453,7 @@ private applyPoint(x: number, y: number): void {
     } else if (this.dragMode === "square") {
         let u = clamp((x - (this.cx - this.half)) / this.squareSide, 0, 1);
         let v = clamp(1 - (y - (this.cy - this.half)) / this.squareSide, 0, 1);
-        // Locked: project onto gamut boundary so the cursor slides along it.
-        if (this.locked) [u, v] = this.projectIntoGamut(u, v);
+        [u, v] = this.projectIntoGamut(u, v);
         this.color.c = u * C_MAX;
         this.color.l = v;
     } else {
